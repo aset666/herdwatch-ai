@@ -14,10 +14,16 @@ compare()
 for(let id of ['metrics','training','inspect','research','matrix'])els[id]??={showModal(){}}
 $('batch').value=5;panel(0)
 $('terrain').value=99;$('terrain').onchange();$('roam').value='Roaming';$('policy').value='DQN';reset();finish();panel(2)
-for(let kind of ['DQN','DDQN']){
+for(let name of ['Rocky Valley','Forest Farm','Riverside Farm','Green Pasture','Kazakhstan Steppe','Custom']){
+ $('land').value=name;$('roam').value='Wild';$('power').value='Fast';field();finish();assert(done(game));console.log(name,game.t)
+}
+$('roam').value='Standard';$('power').value='Dynamic';$('policy').value='DDQN';edit([[1,1,0],[1,12,2],[7,8,1],[6,6,0]])
+$('energy').value=100;$('limit').value=800;$('energy').onchange()
+finish();assert(game.charges>0);console.log('charges',game.charges)
+;(async()=>{for(let kind of ['DQN','DDQN']){
  let result
- new Function('postMessage',workerCode+';onmessage({data:{seed:11,kind:"'+kind+'",episodes:180,gamma:.85,rate:.002}})')(d=>result=d.result)
+ await new Function('postMessage',workerCode+';return onmessage({data:{seed:11,kind:"'+kind+'",episodes:180,gamma:.85,rate:.002}})')(d=>result=d.result)
  assert.deepStrictEqual(result.net,nets[11][kind].net)
  console.log(kind,'worker weights match')
-}
+}})()
 `)

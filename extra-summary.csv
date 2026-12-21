@@ -1,0 +1,15 @@
+Condition,Controller,Success %,Seconds
+Standard,DDQN,100.00 ± 0.00,196.10 ± 1.62
+Standard,NoTime,100.00 ± 0.00,196.16 ± 2.41
+Standard,SARSA,99.20 ± 1.79,183.76 ± 3.39
+Standard,Tabular,98.00 ± 4.47,191.97 ± 6.69
+Solo,DDQN,100.00 ± 0.00,209.06 ± 1.55
+Solo,Greedy,100.00 ± 0.00,211.02 ± 0.00
+Green Pasture,DDQN,100.00 ± 0.00,196.40 ± 0.87
+Green Pasture,Greedy,100.00 ± 0.00,197.44 ± 0.00
+Rocky Valley,DDQN,87.60 ± 3.85,240.56 ± 5.35
+Rocky Valley,Greedy,100.00 ± 0.00,233.64 ± 0.00
+Forest Farm,DDQN,78.80 ± 5.40,250.38 ± 7.38
+Forest Farm,Greedy,94.00 ± 0.00,240.04 ± 0.00
+Riverside Farm,DDQN,100.00 ± 0.00,213.88 ± 3.49
+Riverside Farm,Greedy,100.00 ± 0.00,214.02 ± 0.00

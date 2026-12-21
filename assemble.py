@@ -101,3 +101,4 @@ sub("if(i==2)inspectQ();","document.querySelectorAll('nav button').forEach((b,j)
 sub("if(i)running=false","if(i)running=false")
 Path('index.html').write_text(s,encoding='utf8')
 import extend
+import upgrade

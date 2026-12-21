@@ -1,4 +1,4 @@
-# HerdWatch Research |
+# HerdWatch Research | Асадбек Равшанбеков и Нуралы Аманкулов
 
 Откройте терминал в распакованной папке: python -m http.server 8081 --bind 127.0.0.1
 Адрес http://127.0.0.1:8081/ . Для обычного показа можно открыть index.html. Модели внутри страницы. На GitHub Pages нужны index.html, benchmark.csv, paired.csv, weights.json. Не публикуйте архив с личными сведениями без согласования.
