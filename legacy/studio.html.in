@@ -1,0 +1,100 @@
+<!doctype html><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>HerdWatch / Flight studio</title>
+<style>
+*{box-sizing:border-box}body{margin:auto;background:#101f20;color:#f4f2df;font:15px system-ui;max-width:1480px;padding:2vw}header,nav,.row{display:flex;align-items:center;gap:10px;flex-wrap:wrap}header{justify-content:space-between;margin-bottom:22px}h1,h2,p{margin:6px 0 12px}h1{letter-spacing:-1.5px}b,small,label{color:#b8dba9}small,label{font-size:12px;letter-spacing:1px}main{display:grid;grid-template-columns:1fr 290px;gap:18px}article,aside,section{background:#1a3030;border:1px solid #314746;border-radius:18px;padding:16px;min-width:0}section{margin-top:16px}button,input,select{font:inherit;background:#294644;border:1px solid #49625b;color:inherit;border-radius:9px;padding:9px;cursor:pointer}button:hover,button.active,.primary{background:#d4f984;color:#142921}button:disabled{opacity:.5}aside select,aside input{width:100%;margin:6px 0 12px}canvas{width:100%;border-radius:12px;display:block;margin:14px 0;cursor:crosshair}#stats{display:flex;justify-content:space-around;font-size:clamp(14px,1.65vw,26px);font-weight:650}small{display:block;text-transform:uppercase}hr{border:1px solid #314746;margin:16px 0}#note{color:#ffdc8e;min-height:24px}table{width:100%;text-align:left;border-collapse:collapse}td,th{padding:9px;border-bottom:1px solid #36504a}section{overflow:auto}#graph{max-height:190px}a{color:#cff596} @media(max-width:900px){main{grid-template-columns:1fr}}
+</style>
+<header><h1>✣ HerdWatch <b> / Studio</b></h1><nav><button onclick="tab(0)">Flight</button><button onclick="tab(1)">Compare</button><button onclick="tab(2)">Learning lab</button></nav><small>RL · Field simulator</small></header>
+<main id=flight><article><div id=stats></div><canvas id=field width=1104 height=720></canvas>
+<div class=row><button class=primary id=start>▶ Run</button><button id=step>Step</button><button onclick="reset()">↺ Reset</button><select id=speed><option value=2>2 ticks/s</option><option value=10>10 ticks/s</option><option selected value=25>25 ticks/s</option><option value=60>60 ticks/s</option></select><button onclick="trail=!trail;draw()">Route</button><button onclick="grid=!grid;draw()">Grid</button><button onclick="finish()">Fast finish</button></div>
+<p id=note></p><div id=manual hidden>Choose push direction · WASD / arrows <button onclick="push(1)">←</button> <button onclick="push(3)">↑</button> <button onclick="push(2)">↓</button> <button onclick="push(0)">→</button></div>
+<div id=counts></div></article>
+<aside><small>01 / Controller</small><select id=policy><option>Q-learning</option><option>Greedy</option><option>Random</option><option>Manual</option></select>
+<label>TRAINING SEED</label><select id=seed><option>11<option>22<option>33<option>44<option>55</select>
+<label>TIME LIMIT · SECONDS</label><input type=number min=30 max=2000 value=400 id=limit>
+<hr><small>02 / Farm editor</small><p>Choose a species, then click the pasture. Right-click to remove.</p>
+<select id=kind></select><div class=row><button id=add>Add one</button><button id=undo>Undo</button><button id=clearAll>Clear</button></div><hr>
+<label>SCENARIO</label><select id=size><option value=3>Small · 3</option><option selected value=5>Standard · 5</option><option value=8>Large · 8</option><option value=15>Challenge · 15</option></select>
+<div class=row><button id=shuffle>New map</button><button id=original>Default</button><button id=save>Save</button><button id=load>Load</button></div><hr><button class=primary onclick="compare()">Compare this map →</button></aside></main>
+<section id=results hidden><h2>Same pasture · same budget</h2><p>Fresh runs from the edited starting layout. Random uses a fixed browser seed. Manual appears after a completed attempt.</p><div id=ranking></div><p><button onclick="compare()">Run again</button> <button id=exportCSV>Export CSV</button></p></section>
+<section id=lab hidden><h2>Learning lab</h2><p>Training return · 10-episode moving average · 300 episodes per line</p><canvas id=graph width=1100 height=190></canvas><div id=legend></div><hr>
+<h2>What did the drone learn?</h2><p>Select a pasture cell to inspect the learned values for an animal there. The highest value determines the push. Change the training seed on Flight.</p><input id=px type=number min=1 max=17 value=10><input id=py type=number min=1 max=13 value=5><button onclick="inspectQ()">Inspect Q</button><p id=values></p><hr><h2>Held-out benchmark</h2><p>50 layouts × 5 training seeds · 5 animals · 400 s. Fixed experiment, not your edited map.</p><div id=bench></div><p><a href="scores.csv">Evaluation CSV</a> · <a href="training.csv">Training CSV</a></p></section>
+<script>
+const [tables,curves,initial,mapID]=PAYLOAD;
+const $=id=>document.getElementById(id),names=['Cattle','Sheep','Horse','Goat','Camel','Chicken','Chick','Tazy','Shepherd'],icons=['🐄','🐑','🐎','🐐','🐪','🐓','🐥','🐕','🐕‍🦺'];
+const D=[[1,0],[-1,0],[0,1],[0,-1]],dirs=['East','West','South','North'],dist=([x,y],[u,v]=[18,7])=>Math.abs(x-u)+Math.abs(y-v);
+let layout=initial.map((p,i)=>[...p,i]),historyStack=[],game,running=false,trail=true,grid=false,human=null,rows=[];
+function tab(i){['flight','results','lab'].forEach((id,j)=>$(id).hidden=i!=j);$('flight').style.display=i?'none':'grid';if(i)running=false;if(i==1&&!rows.length)compare();if(i==2)inspectQ();draw()}
+function qAt([x,y]){return tables[$('seed').value]['('+Math.min(2,18-x)+', '+Math.max(-2,Math.min(2,7-y))+')']||[0,0,0,0]}
+function fresh(method){return {method,a:layout.map(([x,y,k])=>k<5?[x,y]:null),d:[18,6],t:0,m:0,r:0,path:[[18,6]],cmd:null,rand:42,max:Math.max(30,Math.min(2000,Math.floor(+$('limit').value||400)))}}
+function done(g){return g.t>=g.max||!g.a.some(Boolean)}
+function tick(g,action){
+if(done(g))return;
+if(!g.cmd){
+let j=-1;g.a.forEach((p,i)=>{if(p&&(j<0||dist(p,g.d)<dist(g.a[j],g.d)))j=i});
+let [x,y]=g.a[j],v=qAt([x,y]);
+if(g.method=='Manual'&&action==null)return;
+let a=g.method=='Manual'?action:g.method=='Random'?((g.rand=(Math.imul(1664525,g.rand)+1013904223)>>>0)>>>30):g.method=='Greedy'?(x<17||y==7?0:y<7?2:3):v.indexOf(Math.max(...v));
+let [dx,dy]=D[a];g.cmd=[j,x-dx,y-dy,dx,dy];g.last=dirs[a]
+}
+let [j,u,v,dx,dy]=g.cmd,[x,y]=g.d;g.t++;g.r-=.05;g.pulse=false;
+if(x!=u||y!=v){g.d=x!=u?[x+Math.sign(u-x),y]:[x,y+Math.sign(v-y)];g.path.push(g.d);g.m++}
+else{let p=g.a[j],b=[p[0]+dx,p[1]+dy];if(!dist(b)){g.a[j]=null;g.r+=12}else if(b[0]>=1&&b[0]<=17&&b[1]>=1&&b[1]<=13){g.r+=dist(p)-dist(b);g.a[j]=b}else g.r-=2;g.cmd=null;g.pulse=true}
+}
+
+const c=$('field').getContext('2d'),X=x=>x*48+24,Y=y=>y*48+24;
+function rect(x,y,w,h,color){c.fillStyle=color;c.fillRect(x,y,w,h)}
+function label(t,x,y,size,color='#fff'){c.fillStyle=color;c.font='bold '+size+'px system-ui';c.textAlign='center';c.fillText(t,x,y)}
+function draw(){
+let g=game,N=layout.filter(p=>p[2]<5).length,n=N-g.a.filter(Boolean).length;
+$('stats').innerHTML=[['Home',n+' / '+N],['Time',g.t+' / '+g.max],['Flight',g.m+' m'],['Reward',g.r.toFixed(2)],['Push',g.last||'—']].map(([k,v])=>'<div><small>'+k+'</small>'+v+'</div>').join('');
+for(let i=0;i<23;i++)for(let j=0;j<15;j++){rect(i*48,j*48,48,48,i>=18?'#d4b37b':(i+j)%2?'#90bb74':'#95bf78');rect(i*48+(j*7)%37,j*48+(i*13)%39,4,6,'#72935777');if(grid)c.strokeStyle='#22332233',c.strokeRect(i*48,j*48,48,48)}
+for(let i=0;i<18;i++)for(let y of [0,14])label(i%3?'🌲':'🌳',X(i),Y(y)+13,35);
+for(let j=1;j<14;j++)label('🌲',24,Y(j)+13,36);
+for(let j=0;j<15;j++)if(j!=7){rect(877,j*48,12,48,'#775032');rect(873,j*48,20,14,'#f7d59a')}
+rect(850,340,80,40,'#f7d59a');label('→',890,370,34,'#725038');
+rect(950,90,110,78,'#b45135');rect(983,110,44,58,'#663526');for(let j=0;j<6;j++)rect(933+j*10,90-j*10,144-j*20,11,'#74352a');label('FARM',1000,205,23,'#51351c');
+if(trail){c.strokeStyle='#17545b';c.lineWidth=3;c.setLineDash([6,6]);c.beginPath();g.path.forEach(([x,y])=>c.lineTo(X(x),Y(y)));c.stroke();c.setLineDash([])}
+let home=0,seen={};layout.forEach(([x,y,k],i)=>{if(g.a[i])[x,y]=g.a[i];else if(k<5){x=19+home%4;y=5+Math.floor(home++/4)}
+let z=seen[[x,y]]||0;seen[[x,y]]=z+1;
+if(g.cmd&&g.cmd[0]==i){c.strokeStyle='#fff2aa';c.beginPath();c.arc(X(x),Y(y),23,0,7);c.stroke()}
+label(icons[k],X(x)+z*8,Y(y)+11,33)});
+let [x,y]=g.d.map(X);if(g.pulse){c.strokeStyle='#ffdf60';c.beginPath();c.arc(x,y,49,0,7);c.stroke()}
+for(let u of [-12,12])for(let v of [-12,12]){c.fillStyle='#152e33';c.beginPath();c.arc(x+u,y+v,9,0,7);c.fill();rect(x+u-6,y+v-1,12,2,'#bceced')}
+rect(x-10,y-9,20,18,'#153237');rect(x-6,y-6,12,12,'#ffdc68');
+$('start').textContent=running?'Ⅱ Pause':'▶ Run';
+$('manual').hidden=g.method!='Manual';for(let id of ['start','step','finish'])$(id).disabled=g.method=='Manual'||!N;
+$('note').textContent=!N?'Add livestock to start.':done(g)?(n==N?'✓ All animals home':'Time limit reached')+' · '+g.method+' · '+g.t+' s':g.t?'Editing resets the mission. Right-click removes a starting position.':'Map '+mapID+' / editable · '+g.method+' · 1 tick = 1 simulated second';
+$('counts').innerHTML=names.map((name,k)=>{let ids=layout.map((p,i)=>p[2]==k?i:-1).filter(i=>i>=0);return ids.length?icons[k]+' '+name+' '+(k<5?ids.filter(i=>!g.a[i]).length+'/':'')+ids.length:''}).filter(Boolean).join('　 ');
+if(done(g)&&g.method=='Manual'&&N)human=g
+}
+function reset(){running=false;game=fresh($('policy').value);draw()}
+function edit(a){if(a.length>32)return alert('Maximum 32 animals');historyStack.push(layout);layout=a;human=null;rows=[];reset()}
+$('kind').innerHTML=names.map((n,i)=>'<option value="'+i+'">'+icons[i]+' '+n+(i>=5?' · resident':'')+'</option>').join('');
+function free(a){let x,y;do{x=1+Math.floor(Math.random()*17);y=1+Math.floor(Math.random()*13)}while(a.some(p=>!dist(p,[x,y])));return [x,y]}
+$('field').oncontextmenu=e=>e.preventDefault();
+$('field').onpointerdown=e=>{let b=$('field').getBoundingClientRect(),x=Math.floor((e.clientX-b.left)*23/b.width),y=Math.floor((e.clientY-b.top)*15/b.height);if(x<1||x>17||y<1||y>13)return;
+let a=layout.filter(p=>dist(p,[x,y]));if(e.button!=2)a.push([x,y,+$('kind').value]);edit(a)};
+$('add').onclick=()=>edit([...layout,[...free(layout),+$('kind').value]]);
+$('clearAll').onclick=()=>edit([]);$('original').onclick=()=>edit(initial.map((p,i)=>[...p,i]));
+$('undo').onclick=()=>{if(historyStack.length){edit(historyStack.pop());historyStack.pop()}};
+$('shuffle').onclick=()=>{let a=[];for(let j=0;j<+$('size').value;j++)a.push([...free(a),j%5]);edit(a)};
+$('save').onclick=()=>{localStorage.herdStudio=JSON.stringify(layout);$('note').textContent='Saved in this browser'};
+$('load').onclick=()=>{if(localStorage.herdStudio)edit(JSON.parse(localStorage.herdStudio))};
+$('policy').onchange=reset;$('limit').onchange=$('seed').onchange=()=>{rows=[];human=null;reset()};
+$('start').onclick=()=>{if(done(game))reset();running=!running;draw()};
+$('step').onclick=()=>{running=false;tick(game);draw()};
+function finish(){running=false;while(!done(game)&&game.method!='Manual')tick(game);draw()}
+function push(a){if(game.method=='Manual'&&!done(game)){tick(game,a);while(game.cmd&&!done(game))tick(game);draw()}}
+onkeydown=e=>{if(game.method!='Manual'||$('flight').hidden||e.target.tagName=='INPUT')return;let a=['d','a','s','w','ArrowRight','ArrowLeft','ArrowDown','ArrowUp'].indexOf(e.key);if(a>=0){e.preventDefault();push(a%4)}};
+function loop(){if(running){tick(game);if(done(game))running=false;draw()}setTimeout(loop,1000/+$('speed').value)}
+function table(r){return '<table>'+r.map(row=>'<tr>'+row.map(cell=>'<td>'+cell+'</td>').join('')+'</tr>').join('')+'</table>'}
+function compare(){if(!layout.some(p=>p[2]<5)){alert('Add livestock first');return}
+rows=[['Policy','Home','Seconds','Meters','Reward']];for(let method of ['Q-learning','Greedy','Random','Manual']){
+let g=method=='Manual'?human:fresh(method);if(!g)continue;while(!done(g))tick(g);rows.push([method,layout.filter(p=>p[2]<5).length-g.a.filter(Boolean).length,g.t,g.m,g.r.toFixed(2)])}
+$('ranking').innerHTML=table(rows);tab(1)}
+$('exportCSV').onclick=()=>{let a=document.createElement('a');a.href='data:text/csv;charset=utf-8,'+encodeURIComponent(rows.map(r=>r.join(',')).join('\n'));a.download='comparison.csv';a.click()};
+function inspectQ(){let v=qAt([+$('px').value,+$('py').value]);$('values').textContent=dirs.map((d,i)=>d+' '+v[i].toFixed(2)).join('　 ')+' → '+dirs[v.indexOf(Math.max(...v))]}
+let ctx=$('graph').getContext('2d');
+Object.entries(curves).forEach(([s,a],j)=>{ctx.strokeStyle=['#cff596','#ffc87e','#82d7ff','#ff9b98','#c7a6ff'][j];$('legend').innerHTML+='<span style="color:'+ctx.strokeStyle+'">● Seed '+s+'</span>　';ctx.beginPath();a.forEach((_,i)=>{if(i>=9)ctx.lineTo(40+i*3.45,145-a.slice(i-9,i+1).reduce((x,y)=>x+y,0)/10)});ctx.stroke()});
+ctx.fillStyle='white';for(let v of [0,50,100])ctx.fillText(v,5,145-v);for(let v of [10,100,200,300])ctx.fillText(v,40+v*3.45,183);
+$('bench').innerHTML=table([["Policy","Returned /5","Success %","Ticks incl. failures","Meters","Blocked","Reward"],["Random","0.06 ± 0.02","0.00 ± 0.00","400.00 ± 0.00","283.14 ± 0.25","5.25 ± 0.76","-31.13 ± 1.69"],["Greedy","5.00 ± 0.00","100.00 ± 0.00","190.14 ± 0.00","125.32 ± 0.00","0.00 ± 0.00","110.31 ± 0.00"],["Q","5.00 ± 0.00","100.00 ± 0.00","184.09 ± 3.34","119.27 ± 3.34","0.00 ± 0.00","110.62 ± 0.17"]]);reset();loop()
+</script>

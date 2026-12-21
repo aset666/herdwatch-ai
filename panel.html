@@ -1,0 +1,11 @@
+<dialog id="research" style="width:min(900px,94vw);max-height:88vh"><button style="float:right" onclick="$('research').close()">Close ×</button>
+<small>HERDWATCH / EXPERIMENTS</small><h2>Research lab</h2>
+<div class=row><button onclick="panel(0)">Benchmark</button><button onclick="panel(1)">Train a model</button><button onclick="panel(2)">Decision inspector</button></div><hr>
+<div id=metrics><div class=row>Herd <select id=batch onchange="scores()"><option>5<option>10<option>15<option>20</select> <a href="paired.csv">8,000 trials · CSV</a></div>
+<div id=matrix></div><p>50 held-out layouts × 5 seeds. Mean ± sample SD of seed averages. Time includes failures. Budget = 64 ticks of battery per animal. Compare success first, then time.</p>
+<small>Nearest target · fixed terrain · group response on</small><p>Assist adds routing and group protection for all, plus direction correction for the networks. This measures the combined effect, not BFS alone.</p></div>
+<div id=training hidden><p>Train from scratch on this device. Five animals · fixed training terrain · no assistance. The original checkpoints stay intact.</p>
+<div class=row><select id=algo><option>DDQN<option>DQN</select>Seed <input id=ts type=number value=11 style="width:80px"> Episodes <input id=eps type=number value=180 style="width:75px"> γ <input id=gammaBox type=number value=0.85 step=.05 style="width:80px"> Rate <input id=lrBox type=number value=.002 step=.001 style="width:95px"></div>
+<p><button class=primary onclick="launch()">Train</button> <button onclick="stopWorker()">Stop</button> <button id=useModel disabled onclick="useLocal()">Fly this model</button> <button id=downloadNet disabled onclick="downloadLocal()">Save JSON</button></p>
+<progress id=trainingProgress max=1 value=0></progress><p id=msg>Waiting for training.</p><canvas id=chart width=740 height=150></canvas></div>
+<div id=inspect hidden></div></dialog>
